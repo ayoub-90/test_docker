@@ -1,0 +1,22 @@
+# ============================================
+# DÉPENDANCES DU PROJET DATA SCIENCE
+# Versions fixées = reproductibilité garantie
+# Dans 2 ans, même versions = mêmes résultats
+# ============================================
+
+# Jupyter Notebook - environnement interactif
+jupyter==1.0.0
+
+# Data manipulation
+pandas==2.1.1
+numpy==1.26.0
+
+# Machine Learning
+scikit-learn==1.3.2
+
+# Visualisation
+matplotlib==3.8.0
+seaborn==0.13.0
+
+# Optionnel : sauvegarde de modèles
+joblib==1.3.2

@@ -1,0 +1,44 @@
+# ============================================
+# DOCKER COMPOSE — Architecture complète
+# Lance tout avec : docker-compose up
+# Arrête tout avec : docker-compose down
+# ============================================
+
+version: '3.8'
+
+services:
+
+  # ==========================================
+  # SERVICE : Jupyter Notebook
+  # Notre environnement Data Science principal
+  # ==========================================
+  jupyter:
+    # Build depuis le Dockerfile dans ce dossier
+    build: .
+
+    # Nom du container (pour le retrouver facilement)
+    container_name: ds-jupyter
+
+    # Port mapping : machine:container
+    # Tu accèdes via http://localhost:8888
+    ports:
+      - "8888:8888"
+
+    # VOLUMES — Le concept clé !
+    # Format : chemin_machine:chemin_container
+    volumes:
+      # Tes notebooks sont sauvegardés sur ta machine
+      - ./notebooks:/app/notebooks
+
+      # Tes données restent sur ta machine (pas dans l'image)
+      - ./data:/app/data
+
+      # Tes modèles entraînés sont sauvegardés ici
+      - ./models:/app/models
+
+    # Variables d'environnement
+    environment:
+      - JUPYTER_ENABLE_LAB=yes
+
+    # Redémarre automatiquement si crash
+    restart: unless-stopped

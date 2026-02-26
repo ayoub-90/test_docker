@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Docker DS — Visualisation Interactive</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;600;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0e1a;
+    --bg2: #0f1628;
+    --bg3: #141d35;
+    --panel: #1a2540;
+    --border: #243050;
+    --blue: #4d9fff;
+    --cyan: #00d4ff;
+    --green: #00ff9d;
+    --orange: #ff9f43;
+    --purple: #a855f7;
+    --red: #ff6b6b;
+    --yellow: #ffd93d;
+    --text: #e2e8f0;
+    --muted: #64748b;
+    --glow-blue: rgba(77,159,255,0.15);
+    --glow-green: rgba(0,255,157,0.15);
+    --glow-orange: rgba(255,159,67,0.15);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── Grid background ── */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(77,159,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(77,159,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .wrapper { position: relative; z-index: 1; max-width: 1200px; margin: 0 auto; padding: 30px 20px 60px; }
+
+  /* ── Header ── */
+  header { text-align: center; margin-bottom: 50px; }
+  header h1 {
+    font-size: clamp(2rem, 5vw, 3.2rem);
+    font-weight: 800;
+    letter-spacing: -1px;
+    background: linear-gradient(135deg, var(--cyan) 0%, var(--blue) 50%, var(--purple) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    line-height: 1.1;
+    margin-bottom: 10px;
+  }
+  header p {
+    color: var(--muted);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.85rem;
+    letter-spacing: 1px;
+  }
+
+  /* ── Tab nav ── */
+  .tabs {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+    margin-bottom: 40px;
+    flex-wrap: wrap;
+  }
+  .tab {
+    padding: 10px 22px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--muted);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.78rem;
+    cursor: pointer;
+    transition: all 0.25s;
+    letter-spacing: 0.5px;
+  }
+  .tab:hover { border-color: var(--blue); color: var(--blue); }
+  .tab.active { background: var(--blue); border-color: var(--blue); color: #fff; }
+
+  /* ── Panels ── */
+  .panel { display: none; }
+  .panel.active { display: block; animation: fadeIn 0.3s ease; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+  /* ══════════════════════════════════════
+     PANEL 1 — ARCHITECTURE
+  ══════════════════════════════════════ */
+  .arch-diagram {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 40px 30px;
+    position: relative;
+    overflow: hidden;
+  }
+  .arch-diagram::before {
+    content: 'ARCHITECTURE';
+    position: absolute;
+    top: 16px; left: 20px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.65rem;
+    letter-spacing: 3px;
+    color: var(--muted);
+  }
+
+  .arch-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 20px;
+  }
+
+  .arch-node {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .arch-node .icon-wrap {
+    width: 70px; height: 70px;
+    border-radius: 16px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 2rem;
+    border: 1px solid;
+    position: relative;
+  }
+  .arch-node .label {
+    font-size: 0.72rem;
+    font-family: 'JetBrains Mono', monospace;
+    color: var(--muted);
+    text-align: center;
+    max-width: 80px;
+  }
+  .arch-node .sublabel {
+    font-size: 0.65rem;
+    color: var(--muted);
+    opacity: 0.6;
+    text-align: center;
+  }
+
+  .node-machine { --c: var(--orange); }
+  .node-machine .icon-wrap { border-color: var(--orange); background: var(--glow-orange); }
+  .node-port .icon-wrap { border-color: var(--yellow); background: rgba(255,217,61,0.1); }
+  .node-container { --c: var(--cyan); }
+  .node-container .icon-wrap { border-color: var(--cyan); background: rgba(0,212,255,0.1); }
+  .node-jupyter .icon-wrap { border-color: var(--green); background: var(--glow-green); }
+  .node-volume .icon-wrap { border-color: var(--purple); background: rgba(168,85,247,0.1); }
+
+  .arch-arrow {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+  .arch-arrow .line {
+    width: 60px; height: 2px;
+    background: linear-gradient(90deg, var(--blue), var(--cyan));
+    position: relative;
+    border-radius: 2px;
+  }
+  .arch-arrow .line::after {
+    content: '';
+    position: absolute;
+    right: -6px; top: -4px;
+    width: 0; height: 0;
+    border-left: 8px solid var(--cyan);
+    border-top: 5px solid transparent;
+    border-bottom: 5px solid transparent;
+  }
+  .arch-arrow .tag {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.6rem;
+    color: var(--cyan);
+    background: rgba(0,212,255,0.1);
+    padding: 2px 8px;
+    border-radius: 4px;
+    border: 1px solid rgba(0,212,255,0.2);
+    white-space: nowrap;
+  }
+
+  /* Container box */
+  .container-box {
+    border: 2px dashed var(--cyan);
+    border-radius: 20px;
+    padding: 20px 25px;
+    background: rgba(0,212,255,0.03);
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+    align-items: center;
+  }
+  .container-label {
+    position: absolute;
+    top: -12px; left: 20px;
+    background: var(--bg2);
+    padding: 2px 10px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.65rem;
+    color: var(--cyan);
+    border: 1px solid var(--cyan);
+    border-radius: 20px;
+    letter-spacing: 1px;
+  }
+
+  /* Volume section */
+  .volume-section {
+    margin-top: 35px;
+    background: var(--bg3);
+    border: 1px solid rgba(168,85,247,0.3);
+    border-radius: 14px;
+    padding: 20px 25px;
+    position: relative;
+  }
+  .volume-section::before {
+    content: '📁 VOLUMES — Pont entre ta machine et le container';
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.65rem;
+    color: var(--purple);
+    letter-spacing: 1px;
+    display: block;
+    margin-bottom: 15px;
+  }
+  .volume-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+  }
+  .vol-machine, .vol-container {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.75rem;
+    padding: 6px 14px;
+    border-radius: 8px;
+  }
+  .vol-machine {
+    background: rgba(255,159,67,0.1);
+    border: 1px solid rgba(255,159,67,0.3);
+    color: var(--orange);
+  }
+  .vol-container {
+    background: rgba(0,212,255,0.07);
+    border: 1px solid rgba(0,212,255,0.2);
+    color: var(--cyan);
+  }
+  .vol-arrow {
+    color: var(--purple);
+    font-size: 1.2rem;
+  }
+  .vol-desc {
+    font-size: 0.7rem;
+    color: var(--muted);
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  /* ══════════════════════════════════════
+     PANEL 2 — BUILD PIPELINE
+  ══════════════════════════════════════ */
+  .pipeline {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .step-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 18px 24px;
+    display: flex;
+    align-items: flex-start;
+    gap: 18px;
+    cursor: pointer;
+    transition: all 0.2s;
+    position: relative;
+    overflow: hidden;
+  }
+  .step-card::before {
+    content: '';
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 3px;
+    border-radius: 3px 0 0 3px;
+    background: var(--step-color);
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  .step-card:hover, .step-card.open { border-color: var(--step-color); }
+  .step-card:hover::before, .step-card.open::before { opacity: 1; }
+
+  .step-num {
+    width: 36px; height: 36px;
+    border-radius: 10px;
+    background: rgba(255,255,255,0.05);
+    border: 1px solid var(--step-color);
+    color: var(--step-color);
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 700;
+    font-size: 0.85rem;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .step-content { flex: 1; }
+  .step-title {
+    font-weight: 700;
+    font-size: 0.95rem;
+    color: var(--text);
+    margin-bottom: 4px;
+  }
+  .step-cmd {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.78rem;
+    color: var(--step-color);
+    background: rgba(255,255,255,0.04);
+    padding: 4px 10px;
+    border-radius: 6px;
+    display: inline-block;
+    margin-bottom: 4px;
+  }
+  .step-desc {
+    font-size: 0.78rem;
+    color: var(--muted);
+    line-height: 1.5;
+    display: none;
+    margin-top: 8px;
+  }
+  .step-card.open .step-desc { display: block; }
+  .step-connector {
+    display: flex; justify-content: flex-start;
+    padding-left: 36px;
+    height: 18px;
+    position: relative;
+  }
+  .step-connector::before {
+    content: '';
+    width: 2px; height: 100%;
+    background: var(--border);
+    margin-left: 17px;
+  }
+
+  /* ══════════════════════════════════════
+     PANEL 3 — FILES
+  ══════════════════════════════════════ */
+  .files-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 20px;
+  }
+  .file-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    overflow: hidden;
+    transition: border-color 0.2s;
+  }
+  .file-card:hover { border-color: var(--blue); }
+  .file-header {
+    padding: 14px 18px;
+    background: var(--bg3);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .file-dot { width: 10px; height: 10px; border-radius: 50%; }
+  .file-name {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.78rem;
+    color: var(--text);
+  }
+  .file-badge {
+    margin-left: auto;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.6rem;
+    padding: 2px 8px;
+    border-radius: 20px;
+    border: 1px solid;
+  }
+  .file-body {
+    padding: 16px 18px;
+  }
+  pre {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.72rem;
+    line-height: 1.7;
+    color: #94a3b8;
+    white-space: pre-wrap;
+    overflow-x: auto;
+  }
+  .kw { color: #ff79c6; }
+  .str { color: var(--green); }
+  .comment { color: #4a5568; font-style: italic; }
+  .cmd-blue { color: var(--blue); }
+  .cmd-cyan { color: var(--cyan); }
+  .cmd-orange { color: var(--orange); }
+  .cmd-yellow { color: var(--yellow); }
+  .cmd-purple { color: var(--purple); }
+
+  /* ══════════════════════════════════════
+     PANEL 4 — COMMANDS
+  ══════════════════════════════════════ */
+  .commands-grid { display: flex; flex-direction: column; gap: 16px; }
+  .cmd-section-title {
+    font-size: 0.7rem;
+    font-family: 'JetBrains Mono', monospace;
+    letter-spacing: 2px;
+    color: var(--muted);
+    margin-bottom: 8px;
+    margin-top: 8px;
+    text-transform: uppercase;
+  }
+  .cmd-card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    transition: border-color 0.2s;
+  }
+  .cmd-card:hover { border-color: var(--blue); }
+  .cmd-prompt {
+    background: var(--bg3);
+    padding: 12px 18px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.82rem;
+    color: var(--green);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+    user-select: none;
+  }
+  .cmd-prompt span.dollar { color: var(--muted); }
+  .cmd-explain {
+    padding: 12px 18px;
+    font-size: 0.78rem;
+    color: var(--muted);
+    line-height: 1.6;
+    display: none;
+  }
+  .cmd-card.open .cmd-explain { display: block; }
+  .highlight-part {
+    background: rgba(77,159,255,0.1);
+    color: var(--blue);
+    border-radius: 4px;
+    padding: 1px 5px;
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  /* ══════════════════════════════════════
+     PANEL 5 — FLOW
+  ══════════════════════════════════════ */
+  .flow-container {
+    position: relative;
+    padding: 20px 0;
+  }
+
+  .flow-steps {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    position: relative;
+  }
+  .flow-steps::before {
+    content: '';
+    position: absolute;
+    left: 28px;
+    top: 40px;
+    bottom: 40px;
+    width: 2px;
+    background: linear-gradient(to bottom, var(--orange), var(--blue), var(--cyan), var(--green), var(--purple));
+  }
+
+  .flow-item {
+    display: flex;
+    gap: 20px;
+    align-items: flex-start;
+    padding: 10px 0;
+    position: relative;
+    cursor: pointer;
+  }
+  .flow-dot {
+    width: 58px; height: 58px;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.5rem;
+    flex-shrink: 0;
+    border: 2px solid;
+    background: var(--bg2);
+    z-index: 1;
+    transition: transform 0.2s;
+  }
+  .flow-item:hover .flow-dot { transform: scale(1.1); }
+  .flow-text { flex: 1; padding-top: 8px; }
+  .flow-text h3 { font-size: 1rem; font-weight: 700; margin-bottom: 4px; }
+  .flow-text p { font-size: 0.78rem; color: var(--muted); line-height: 1.5; max-width: 600px; }
+  .flow-text code {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.72rem;
+    background: rgba(77,159,255,0.1);
+    color: var(--blue);
+    padding: 2px 7px;
+    border-radius: 5px;
+    display: inline-block;
+    margin-top: 6px;
+  }
+
+  /* responsive */
+  @media (max-width: 600px) {
+    .arch-arrow .line { width: 30px; }
+    .vol-machine, .vol-container { font-size: 0.65rem; }
+  }
+
+  /* Pulse anim on container */
+  @keyframes pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(0,212,255,0.4); }
+    50% { box-shadow: 0 0 0 8px rgba(0,212,255,0); }
+  }
+  .container-box { animation: pulse 3s infinite; }
+
+  .badge-new {
+    display: inline-block;
+    background: var(--green);
+    color: #000;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.6rem;
+    padding: 2px 7px;
+    border-radius: 20px;
+    font-weight: 700;
+    margin-left: 8px;
+    vertical-align: middle;
+  }
+</style>
+</head>
+<body>
+<div class="wrapper">
+
+  <header>
+    <h1>🐳 Docker pour la Data Science</h1>
+    <p>// Visualisation interactive — projet Jupyter + scikit-learn</p>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" onclick="showPanel('arch', this)">🏗️ Architecture</button>
+    <button class="tab" onclick="showPanel('build', this)">🔨 Build Pipeline</button>
+    <button class="tab" onclick="showPanel('files', this)">📄 Les Fichiers</button>
+    <button class="tab" onclick="showPanel('commands', this)">💻 Commandes</button>
+    <button class="tab" onclick="showPanel('flow', this)">🔄 Flux complet</button>
+  </nav>
+
+  <!-- ══ PANEL 1 : ARCHITECTURE ══ -->
+  <div id="arch" class="panel active">
+    <div class="arch-diagram">
+
+      <div class="arch-row">
+        <!-- Machine -->
+        <div class="arch-node node-machine">
+          <div class="icon-wrap">💻</div>
+          <div class="label">Ta Machine</div>
+          <div class="sublabel">Windows / Mac / Linux</div>
+        </div>
+
+        <!-- Arrow 1 -->
+        <div class="arch-arrow">
+          <div class="line"></div>
+          <div class="tag">HTTP :8888</div>
+        </div>
+
+        <!-- Port -->
+        <div class="arch-node node-port">
+          <div class="icon-wrap">🔀</div>
+          <div class="label">Port Mapping</div>
+          <div class="sublabel">-p 8888:8888</div>
+        </div>
+
+        <!-- Arrow 2 -->
+        <div class="arch-arrow">
+          <div class="line"></div>
+          <div class="tag">forward</div>
+        </div>
+
+        <!-- Container box -->
+        <div class="container-box">
+          <div class="container-label">🐳 CONTAINER</div>
+
+          <div class="arch-node node-jupyter">
+            <div class="icon-wrap">📓</div>
+            <div class="label">Jupyter</div>
+            <div class="sublabel">port interne 8888</div>
+          </div>
+
+          <div style="font-family:'JetBrains Mono',monospace;font-size:0.65rem;color:var(--muted);text-align:center;">
+            Python 3.11 · pandas · sklearn<br>matplotlib · seaborn
+          </div>
+        </div>
+      </div>
+
+      <!-- Volume section -->
+      <div class="volume-section">
+        <div class="volume-row">
+          <span class="vol-machine">./notebooks/</span>
+          <span class="vol-arrow">⟷</span>
+          <span class="vol-container">/app/notebooks</span>
+          <span class="vol-desc">Tes notebooks sauvegardés sur ta machine</span>
+        </div>
+        <div class="volume-row">
+          <span class="vol-machine">./data/</span>
+          <span class="vol-arrow">⟷</span>
+          <span class="vol-container">/app/data</span>
+          <span class="vol-desc">Tes CSV accessibles dans le container</span>
+        </div>
+        <div class="volume-row">
+          <span class="vol-machine">./models/</span>
+          <span class="vol-arrow">⟷</span>
+          <span class="vol-container">/app/models</span>
+          <span class="vol-desc">Modèles .pkl persistants même après arrêt</span>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ══ PANEL 2 : BUILD PIPELINE ══ -->
+  <div id="build" class="panel">
+    <div class="pipeline">
+
+      <div class="step-card" style="--step-color:var(--orange)" onclick="this.classList.toggle('open')">
+        <div class="step-num">1</div>
+        <div class="step-content">
+          <div class="step-title">Tu écris ton code</div>
+          <div class="step-cmd">app.py · requirements.txt · Dockerfile</div>
+          <div class="step-desc">Tu as 3 fichiers clés : ton code Python (ou notebook), la liste des dépendances avec des versions exactes, et le Dockerfile qui décrit comment empaqueter tout ça. Rien n'est encore installé nulle part.</div>
+        </div>
+      </div>
+      <div class="step-connector"></div>
+
+      <div class="step-card" style="--step-color:var(--yellow)" onclick="this.classList.toggle('open')">
+        <div class="step-num">2</div>
+        <div class="step-content">
+          <div class="step-title">docker build</div>
+          <div class="step-cmd">docker build -t ds-jupyter .</div>
+          <div class="step-desc">Docker lit le Dockerfile ligne par ligne. Il télécharge l'image Python 3.11-slim (si pas déjà en cache), installe tes dépendances pip, copie ton code. Chaque étape crée une "layer" mise en cache. Résultat : une IMAGE nommée ds-jupyter, figée et immutable.</div>
+        </div>
+      </div>
+      <div class="step-connector"></div>
+
+      <div class="step-card" style="--step-color:var(--blue)" onclick="this.classList.toggle('open')">
+        <div class="step-num">3</div>
+        <div class="step-content">
+          <div class="step-title">Image créée</div>
+          <div class="step-cmd">docker images → ds-jupyter latest</div>
+          <div class="step-desc">L'image est un fichier binaire stocké localement. Elle est en lecture seule. Elle contient exactement : Linux minimal + Python 3.11.x + pandas 2.1.1 + sklearn 1.3.2 + tout ton code. Elle peut être partagée sur DockerHub pour que n'importe qui la télécharge.</div>
+        </div>
+      </div>
+      <div class="step-connector"></div>
+
+      <div class="step-card" style="--step-color:var(--cyan)" onclick="this.classList.toggle('open')">
+        <div class="step-num">4</div>
+        <div class="step-content">
+          <div class="step-title">docker run → Container</div>
+          <div class="step-cmd">docker run -p 8888:8888 -v ./notebooks:/app/notebooks ds-jupyter</div>
+          <div class="step-desc">Docker prend l'image, lui ajoute une couche d'écriture, monte tes volumes, ouvre les ports, et lance la commande CMD. Un CONTAINER naît. C'est l'image en train de vivre. Jupyter démarre sur le port 8888 interne, accessible via localhost:8888 sur ta machine grâce au port mapping.</div>
+        </div>
+      </div>
+      <div class="step-connector"></div>
+
+      <div class="step-card" style="--step-color:var(--green)" onclick="this.classList.toggle('open')">
+        <div class="step-num">5</div>
+        <div class="step-content">
+          <div class="step-title">Tu travailles dans Jupyter</div>
+          <div class="step-cmd">http://localhost:8888 → ouvrir dans le navigateur</div>
+          <div class="step-desc">Depuis ton navigateur, tu accèdes à Jupyter qui tourne dans le container. Tout ce que tu sauvegardes va dans /app/notebooks qui est lié à ./notebooks sur ta machine via le volume. Le modèle entraîné (.pkl) apparaît dans ./models. Quand tu arrêtes le container, rien n'est perdu.</div>
+        </div>
+      </div>
+
+    </div>
+    <p style="text-align:center;color:var(--muted);font-family:'JetBrains Mono',monospace;font-size:0.7rem;margin-top:20px;">
+      ↑ Clique sur chaque étape pour voir les détails
+    </p>
+  </div>
+
+  <!-- ══ PANEL 3 : FILES ══ -->
+  <div id="files" class="panel">
+    <div class="files-grid">
+
+      <div class="file-card">
+        <div class="file-header">
+          <div class="file-dot" style="background:var(--red)"></div>
+          <div class="file-dot" style="background:var(--yellow)"></div>
+          <div class="file-dot" style="background:var(--green)"></div>
+          <span class="file-name">Dockerfile</span>
+          <span class="file-badge" style="color:var(--orange);border-color:var(--orange)">Recette</span>
+        </div>
+        <div class="file-body">
+          <pre><span class="comment"># Image de base</span>
+<span class="kw">FROM</span> <span class="str">python:3.11-slim</span>
+
+<span class="comment"># Dossier de travail</span>
+<span class="kw">WORKDIR</span> <span class="cmd-cyan">/app</span>
+
+<span class="comment"># Deps en premier → cache !</span>
+<span class="kw">COPY</span> requirements.txt <span class="cmd-blue">.</span>
+<span class="kw">RUN</span> pip install -r requirements.txt
+
+<span class="comment"># Puis le code</span>
+<span class="kw">COPY</span> <span class="cmd-blue">. .</span>
+
+<span class="kw">EXPOSE</span> <span class="cmd-yellow">8888</span>
+
+<span class="comment"># Lancer Jupyter au démarrage</span>
+<span class="kw">CMD</span> [<span class="str">"jupyter"</span>, <span class="str">"notebook"</span>,
+     <span class="str">"--ip=0.0.0.0"</span>,
+     <span class="str">"--port=8888"</span>,
+     <span class="str">"--no-browser"</span>,
+     <span class="str">"--allow-root"</span>]</pre>
+        </div>
+      </div>
+
+      <div class="file-card">
+        <div class="file-header">
+          <div class="file-dot" style="background:var(--red)"></div>
+          <div class="file-dot" style="background:var(--yellow)"></div>
+          <div class="file-dot" style="background:var(--green)"></div>
+          <span class="file-name">requirements.txt</span>
+          <span class="file-badge" style="color:var(--green);border-color:var(--green)">Deps</span>
+        </div>
+        <div class="file-body">
+          <pre><span class="comment"># Versions FIXÉES</span>
+<span class="comment"># = reproductibilité garantie</span>
+
+<span class="str">jupyter</span>==1.0.0
+<span class="str">pandas</span>==2.1.1
+<span class="str">numpy</span>==1.26.0
+<span class="str">scikit-learn</span>==1.3.2
+<span class="str">matplotlib</span>==3.8.0
+<span class="str">seaborn</span>==0.13.0
+<span class="str">joblib</span>==1.3.2
+
+<span class="comment"># Même versions sur</span>
+<span class="comment"># toutes les machines</span></pre>
+        </div>
+      </div>
+
+      <div class="file-card">
+        <div class="file-header">
+          <div class="file-dot" style="background:var(--red)"></div>
+          <div class="file-dot" style="background:var(--yellow)"></div>
+          <div class="file-dot" style="background:var(--green)"></div>
+          <span class="file-name">docker-compose.yml</span>
+          <span class="file-badge" style="color:var(--purple);border-color:var(--purple)">Orchestration</span>
+        </div>
+        <div class="file-body">
+          <pre><span class="kw">version:</span> <span class="str">'3.8'</span>
+
+<span class="kw">services:</span>
+  <span class="cmd-cyan">jupyter:</span>
+    <span class="kw">build:</span> .
+    <span class="kw">container_name:</span> ds-jupyter
+    <span class="kw">ports:</span>
+      - <span class="str">"8888:8888"</span>
+    <span class="kw">volumes:</span>
+      - <span class="cmd-orange">./notebooks</span>:<span class="cmd-cyan">/app/notebooks</span>
+      - <span class="cmd-orange">./data</span>:<span class="cmd-cyan">/app/data</span>
+      - <span class="cmd-orange">./models</span>:<span class="cmd-cyan">/app/models</span>
+    <span class="kw">environment:</span>
+      - JUPYTER_ENABLE_LAB=yes
+    <span class="kw">restart:</span> unless-stopped</pre>
+        </div>
+      </div>
+
+      <div class="file-card">
+        <div class="file-header">
+          <div class="file-dot" style="background:var(--red)"></div>
+          <div class="file-dot" style="background:var(--yellow)"></div>
+          <div class="file-dot" style="background:var(--green)"></div>
+          <span class="file-name">notebooks/analyse_iris.ipynb</span>
+          <span class="file-badge" style="color:var(--blue);border-color:var(--blue)">Notebook</span>
+        </div>
+        <div class="file-body">
+          <pre><span class="comment"># Cell 1 — Imports</span>
+<span class="kw">import</span> pandas <span class="kw">as</span> pd
+<span class="kw">import</span> sklearn
+
+<span class="comment"># Cell 2 — Chargement données</span>
+<span class="comment"># CSV depuis /app/data/ (volume)</span>
+df = pd.read_csv(<span class="str">'/app/data/iris.csv'</span>)
+
+<span class="comment"># Cell 3 — Entraînement</span>
+model = RandomForestClassifier()
+model.fit(X_train, y_train)
+
+<span class="comment"># Cell 4 — Sauvegarde (volume)</span>
+joblib.dump(model,
+  <span class="str">'/app/models/model.pkl'</span>)</pre>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ══ PANEL 4 : COMMANDES ══ -->
+  <div id="commands" class="panel">
+    <div class="commands-grid">
+
+      <div class="cmd-section-title">// Construire l'image</div>
+
+      <div class="cmd-card" onclick="this.classList.toggle('open')">
+        <div class="cmd-prompt">
+          <span class="dollar">$</span>
+          docker build <span style="color:var(--blue)">-t</span> <span style="color:var(--green)">ds-jupyter</span> <span style="color:var(--orange)">.</span>
+        </div>
+        <div class="cmd-explain">
+          <span class="highlight-part">-t ds-jupyter</span> → donne un nom (tag) à l'image créée<br>
+          <span class="highlight-part">.</span> → cherche le Dockerfile dans le dossier actuel<br><br>
+          Docker exécute chaque ligne du Dockerfile dans l'ordre. Chaque ligne crée une couche mise en cache. Si tu relances le build et que seul ton code a changé (pas requirements.txt), Docker réutilise le cache de pip install → build 10x plus rapide.
+        </div>
+      </div>
+
+      <div class="cmd-section-title">// Lancer le container</div>
+
+      <div class="cmd-card" onclick="this.classList.toggle('open')">
+        <div class="cmd-prompt">
+          <span class="dollar">$</span>
+          docker run <span style="color:var(--yellow)">-p 8888:8888</span> <span style="color:var(--purple)">-v ./notebooks:/app/notebooks</span> <span style="color:var(--green)">ds-jupyter</span>
+        </div>
+        <div class="cmd-explain">
+          <span class="highlight-part">-p 8888:8888</span> → port mapping machine:container. Sans ça, le port 8888 du container est invisible depuis ta machine.<br>
+          <span class="highlight-part">-v ./notebooks:/app/notebooks</span> → monte le dossier local dans le container. Tout ce qui est écrit dans /app/notebooks apparaît dans ./notebooks sur ta machine.<br>
+          <span class="highlight-part">ds-jupyter</span> → nom de l'image à utiliser.
+        </div>
+      </div>
+
+      <div class="cmd-card" onclick="this.classList.toggle('open')">
+        <div class="cmd-prompt">
+          <span class="dollar">$</span>
+          docker run <span style="color:var(--yellow)">-p 8888:8888</span> <span style="color:var(--blue)">-d</span> <span style="color:var(--green)">ds-jupyter</span>
+        </div>
+        <div class="cmd-explain">
+          <span class="highlight-part">-d</span> → detached mode. Le container tourne en arrière-plan. Tu récupères ton terminal. Pour voir les logs : <code>docker logs ds-jupyter</code>. Pour arrêter : <code>docker stop ds-jupyter</code>.
+        </div>
+      </div>
+
+      <div class="cmd-section-title">// Avec Docker Compose (recommandé)</div>
+
+      <div class="cmd-card" onclick="this.classList.toggle('open')">
+        <div class="cmd-prompt">
+          <span class="dollar">$</span>
+          docker-compose <span style="color:var(--green)">up</span>
+        </div>
+        <div class="cmd-explain">
+          Lit docker-compose.yml et lance tous les services définis. Construit automatiquement les images si pas déjà faites. Applique tous les volumes, ports et variables d'environnement définis dans le fichier. Une seule commande = tout l'environnement. Ajoute <span class="highlight-part">-d</span> pour tourner en arrière-plan.
+        </div>
+      </div>
+
+      <div class="cmd-card" onclick="this.classList.toggle('open')">
+        <div class="cmd-prompt">
+          <span class="dollar">$</span>
+          docker-compose <span style="color:var(--red)">down</span>
+        </div>
+        <div class="cmd-explain">
+          Arrête et supprime tous les containers définis dans docker-compose.yml. Les volumes (et donc tes données/modèles) sont préservés. Ajoute <span class="highlight-part">-v</span> si tu veux aussi supprimer les volumes.
+        </div>
+      </div>
+
+      <div class="cmd-section-title">// Inspecter / Débugger</div>
+
+      <div class="cmd-card" onclick="this.classList.toggle('open')">
+        <div class="cmd-prompt">
+          <span class="dollar">$</span>
+          docker <span style="color:var(--cyan)">ps</span>
+        </div>
+        <div class="cmd-explain">
+          Liste tous les containers en cours d'exécution. Tu vois leur nom, l'image utilisée, le port mapping actif, et depuis combien de temps ils tournent. Ajoute <span class="highlight-part">-a</span> pour voir aussi les containers arrêtés.
+        </div>
+      </div>
+
+      <div class="cmd-card" onclick="this.classList.toggle('open')">
+        <div class="cmd-prompt">
+          <span class="dollar">$</span>
+          docker exec <span style="color:var(--blue)">-it</span> <span style="color:var(--green)">ds-jupyter</span> <span style="color:var(--orange)">bash</span>
+        </div>
+        <div class="cmd-explain">
+          Ouvre un terminal interactif DANS le container en cours d'exécution. C'est comme se "connecter" à la machine virtuelle. Tu peux naviguer dans les fichiers, vérifier que les dépendances sont installées, lancer des commandes Python. <span class="highlight-part">-it</span> = interactive + tty (terminal).
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ══ PANEL 5 : FLOW COMPLET ══ -->
+  <div id="flow" class="panel">
+    <div class="flow-container">
+      <div class="flow-steps">
+
+        <div class="flow-item">
+          <div class="flow-dot" style="border-color:var(--orange); color:var(--orange)">📝</div>
+          <div class="flow-text">
+            <h3 style="color:var(--orange)">Tu codes sur ta machine</h3>
+            <p>Tu écris analyse_iris.ipynb, requirements.txt, Dockerfile dans un dossier. Aucune librairie installée directement sur ta machine. Tout sera dans le container.</p>
+            <code>./mon-projet-ds/Dockerfile</code>
+          </div>
+        </div>
+
+        <div class="flow-item">
+          <div class="flow-dot" style="border-color:var(--yellow); color:var(--yellow)">🔨</div>
+          <div class="flow-text">
+            <h3 style="color:var(--yellow)">docker build crée l'image</h3>
+            <p>Docker lit le Dockerfile et construit une image : Python 3.11 + pandas + sklearn + ton code, le tout figé dans un package portable et reproductible.</p>
+            <code>docker build -t ds-jupyter .</code>
+          </div>
+        </div>
+
+        <div class="flow-item">
+          <div class="flow-dot" style="border-color:var(--blue); color:var(--blue)">📦</div>
+          <div class="flow-text">
+            <h3 style="color:var(--blue)">L'image existe localement</h3>
+            <p>L'image est stockée dans le daemon Docker. Elle est immutable. Tu peux la partager sur DockerHub. Ton collègue peut la télécharger et avoir exactement ton environnement.</p>
+            <code>docker images → ds-jupyter latest 1.2GB</code>
+          </div>
+        </div>
+
+        <div class="flow-item">
+          <div class="flow-dot" style="border-color:var(--cyan); color:var(--cyan)">🚀</div>
+          <div class="flow-text">
+            <h3 style="color:var(--cyan)">docker run → Container vivant</h3>
+            <p>Le container démarre. Jupyter tourne sur le port 8888 interne. Le port mapping rend Jupyter accessible depuis ta machine. Les volumes connectent tes dossiers locaux au container.</p>
+            <code>docker-compose up</code>
+          </div>
+        </div>
+
+        <div class="flow-item">
+          <div class="flow-dot" style="border-color:var(--green); color:var(--green)">💻</div>
+          <div class="flow-text">
+            <h3 style="color:var(--green)">Tu travailles dans le browser</h3>
+            <p>Tu ouvres localhost:8888. Tu vois Jupyter. Tu travailles normalement. En sauvegardant le notebook, le fichier apparaît dans ./notebooks sur ta machine (volume).</p>
+            <code>http://localhost:8888 → open in browser</code>
+          </div>
+        </div>
+
+        <div class="flow-item">
+          <div class="flow-dot" style="border-color:var(--purple); color:var(--purple)">💾</div>
+          <div class="flow-text">
+            <h3 style="color:var(--purple)">Modèle entraîné sauvegardé</h3>
+            <p>Dans le notebook : joblib.dump(model, '/app/models/model.pkl'). Ce fichier est immédiatement visible dans ./models/ sur ta machine grâce au volume. Le container peut être arrêté, le modèle est safe.</p>
+            <code>./models/iris_model.pkl ← persistant sur ta machine</code>
+          </div>
+        </div>
+
+        <div class="flow-item">
+          <div class="flow-dot" style="border-color:var(--muted); color:var(--muted)">⏹️</div>
+          <div class="flow-text">
+            <h3 style="color:var(--text)">docker-compose down</h3>
+            <p>Le container s'arrête. Tout ce qui était dans les volumes (notebooks, data, models) est préservé sur ta machine. La prochaine fois, tu relances docker-compose up et tu retrouves exactement là où tu t'étais arrêté.</p>
+            <code>docker-compose down → container supprimé, données préservées</code>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+function showPanel(id, btn) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  btn.classList.add('active');
+}
+</script>
+</body>
+</html>
